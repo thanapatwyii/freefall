@@ -163,12 +163,14 @@ public struct LabelPill: View {
                     RoundedRectangle(cornerRadius: 1.5).fill(Theme.Palette.ink).frame(width: 7, height: 7)
                 }
                 .frame(width: 18, height: 18)
+                .frame(width: 24, height: 24)  // same look, a 24 pt hit area
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Stop task")
         }
         .padding(.leading, 10)
-        .padding(.trailing, 4)
+        .padding(.trailing, 1)
         .frame(height: 26)
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()

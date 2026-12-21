@@ -111,7 +111,7 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(P.hold)
-                Text(offer.note).font(T.callout).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
+                Text(BrainLaunch.provider(named: state.provider).scripted ? "Pick a real model to get work done." : offer.note).font(T.callout).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
@@ -165,7 +165,7 @@ struct PopoverView: View {
     var statusPill: some View {
         HStack(spacing: 5) {
             Circle().fill(statusText.1).frame(width: 6, height: 6)
-            Text(statusText.0).font(T.caption).foregroundStyle(statusText.1 == P.ink3 ? P.ink2 : statusText.1)
+            Text(statusText.0).font(T.caption).foregroundStyle(P.ink)
         }
         .padding(.horizontal, 8).frame(height: 22)
         .background(Capsule().fill(statusText.1.opacity(0.12)))
@@ -181,7 +181,7 @@ struct PopoverView: View {
             Text("Live").font(T.label).foregroundStyle(P.ink)
             Text(state.liveDetail ?? "Listening and watching").font(T.callout).foregroundStyle(P.ink2).lineLimit(1)
             Spacer()
-            Button("Turn off") { state.setLive(false) }.buttonStyle(LinkButton(color: P.canopy))
+            Button("Turn off") { state.setLive(false) }.buttonStyle(LinkButton(color: P.ink))
         }
         .padding(.horizontal, 12).frame(height: 34)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.canopySoft))
@@ -254,11 +254,11 @@ struct PopoverView: View {
                                 RoundedRectangle(cornerRadius: 1.5).fill(P.cutaway).frame(width: 7, height: 7)
                                 Text("Stop").font(T.label).foregroundStyle(P.ink)
                             }
-                            .padding(.horizontal, 7).frame(height: 22)
+                            .padding(.horizontal, 8).frame(height: 24).contentShape(Capsule())
                             .background(Capsule().fill(P.surface))
                             .overlay(Capsule().stroke(P.hairlineStrong, lineWidth: 0.5))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressFade())
                         .accessibilityLabel("Stop task")
                     }
                     .padding(.bottom, 8)
@@ -287,9 +287,9 @@ struct PopoverView: View {
                 .foregroundStyle(s.status == .todo ? P.ink3 : P.ink).lineLimit(1)
             Spacer()
             if s.status == .waiting {
-                Text("in \(state.countdown) s").font(T.callout.monospacedDigit()).foregroundStyle(P.hold)
+                Text("in \(state.countdown) s").font(T.callout.monospacedDigit().weight(.semibold)).foregroundStyle(P.ink)
             } else if s.totalMs > 0 {
-                Text(String(format: "%.1f s", s.totalMs / 1000)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink3)
+                Text(String(format: "%.1f s", s.totalMs / 1000)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink2)
             }
         }
         .frame(height: 24)
@@ -300,9 +300,9 @@ struct PopoverView: View {
     var recent: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("Recent").font(T.label).foregroundStyle(P.ink2)
+                Text("Recent").font(T.caption).foregroundStyle(P.ink2)
                 Spacer()
-                Button("See all", action: openHistory).buttonStyle(LinkButton(color: P.canopy))
+                Button("See all", action: openHistory).buttonStyle(LinkButton(color: P.ink2))
             }
             .padding(.horizontal, 8).padding(.bottom, 4)
             if state.recent.isEmpty {
@@ -315,8 +315,8 @@ struct PopoverView: View {
                     StepGlyph(status: t.landed ? .done : .failed)
                     Text(t.title).font(T.body).foregroundStyle(P.ink).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Text(formatDuration(t.duration)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink3)
-                    Text(ago(t.started)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink3).frame(width: 34, alignment: .trailing)
+                    Text(formatDuration(t.duration)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink2)
+                    Text(ago(t.started)).font(T.callout.monospacedDigit()).foregroundStyle(P.ink2).frame(width: 34, alignment: .trailing)
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 30)
@@ -340,5 +340,12 @@ struct PopoverView: View {
         let f = DateFormatter()
         f.dateFormat = "EEE"
         return f.string(from: d)
+    }
+}
+
+/// Plain button that dims while pressed, for custom-drawn buttons.
+struct PressFade: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
