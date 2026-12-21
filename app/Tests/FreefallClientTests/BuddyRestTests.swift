@@ -19,4 +19,16 @@ import Testing
         m.visible = false
         #expect(m.bodyShown == false)
     }
+
+    @Test func hiddenBuddyFadesInWhenWorkStarts() {
+        let m = BuddyModel()
+        m.advance(pointer: .zero, now: 10)
+        m.set(state: .working)
+        m.fly(to: CGPoint(x: 400, y: 300))
+        #expect(m.bodyShown)
+        m.advance(pointer: .zero, now: 10.02)
+        if !Theme.Motion.reduce { #expect(m.pose.fade < 0.5) }
+        m.advance(pointer: .zero, now: 10.2)
+        #expect(m.pose.fade == 1)
+    }
 }

@@ -2,7 +2,7 @@
 PY := .venv/bin/python
 CLI := $(PY) -m freefall.cli
 
-.PHONY: app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
+.PHONY: install install-check app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
 	@echo "make app         Python brain + Freefall.app in one go (scripts/install.sh), signed with a"
@@ -13,6 +13,7 @@ help:
 	@echo "make open        open app/build/Freefall.app"
 	@echo "make doctor      check permissions, keys and models, with fixes in plain words"
 	@echo "make demo        safe dry run in the terminal with the scripted demo model (no key)"
+	@echo "make install     build Freefall.app with its brain inside, install it, prove the brain starts"
 	@echo "make brain       run the brain on ws://127.0.0.1:8765 (the app starts one by itself)"
 	@echo "make dmg         dist/Freefall.dmg with the brain inside (scripts/build_dmg.sh)"
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
@@ -44,6 +45,12 @@ forget-signing:
 	-security delete-keychain "$(HOME)/Library/Keychains/freefall-signing.keychain-db"
 	rm -f "$(HOME)/Library/Application Support/Freefall/signing-keychain.pass"
 	@echo "Removed the local signing identity. The next make app creates a new one, or use make app-adhoc."
+
+install:
+	scripts/install_app.sh
+
+install-check:
+	scripts/install_app.sh --check
 
 brain-only:
 	scripts/install.sh --brain
