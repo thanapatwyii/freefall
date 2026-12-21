@@ -34,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var indicatorObserver: AnyCancellable?
     /// The listening pulse on the menu bar drop (a timer that exists only while listening).
     private lazy var pulse = MenuBarPulseDriver(onFrame: { [weak self] in self?.refreshIcon() })
+    /// The thinking shimmer (a timer that exists only while thinking).
+    private lazy var shimmer = MenuBarShimmerDriver(onFrame: { [weak self] in self?.refreshIcon() })
+    /// The one-second green flash when a task finishes.
+    private lazy var doneFlash = MenuBarDoneFlashDriver(onChange: { [weak self] in self?.refreshIcon() })
+    private var lastTasks: [TaskRecord] = []
+    private var tasksObserver: AnyCancellable?
     private var reduceMotionObserver: NSObjectProtocol?
     /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
@@ -106,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 // Published emits before the properties are set.
                 DispatchQueue.main.async { self?.refreshIndicator() }
             }
+        lastTasks = state.tasks
+        tasksObserver = state.$tasks.sink { [weak self] new in
+            guard let self else { return }
+            if MenuBarDoneFlash.finished(old: self.lastTasks, new: new) { self.doneFlash.flash() }
+            self.lastTasks = new
+        }
         state.showDisclosure = { [weak self] in
             guard let self, self.windows["onboarding"]?.isVisible != true else { return }
             self.show("disclosure")
@@ -129,6 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             state.pickFirstModel {}
             show("onboarding")
         } else {
+            if PermissionCard.shouldShow(onboarded: true, quiet: state.quietSessions, permissions: PermissionsModel.current) {
+                show("permissions")
+            }
             state.pickFirstModel { [weak self] in
                 guard let self else { return }
                 if self.state.modelOffer != nil, self.state.chatgptSignIn == .unchecked { self.state.checkChatGPTPlan() }
@@ -358,14 +373,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         b.title = ""
         b.imagePosition = .imageOnly
         pulse.update(activity)
+        shimmer.update(activity)
         refreshIcon()
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
+        b.toolTip = MenuBarTooltip.text(connected: connected, activity: activity, sharing: state.isSharing,
+                                        capture: state.captureMode, targetApp: state.sharedApp,
+                                        recipients: state.recipients(includeLive: state.live),
+                                        talk: state.companion.talk.display)
         if connected {
-            b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
             b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
         } else {
-            b.toolTip = "Freefall: hold \(state.companion.talk.display) to talk. Not sending anything."
             b.setAccessibilityLabel("Freefall\(word)")
         }
     }
@@ -374,16 +392,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// sharing dot while the screen is being sent. Called on every pulse frame.
     func refreshIcon() {
         guard let b = statusItem?.button else { return }
-        b.image = StatusIcon.image(look: state.menuBarActivity.look, connected: state.status == .connected,
-                                   sharing: state.isSharing, pulse: pulse.opacity)
+        let look = MenuBarDoneFlash.look(for: state.menuBarActivity, flashing: doneFlash.isShowing)
+        b.image = StatusIcon.image(look: look, connected: state.status == .connected,
+                                   sharing: state.isSharing, pulse: pulse.opacity, shimmer: shimmer.position)
     }
 
     @objc func togglePopover() {
         guard let b = statusItem?.button else { return }
-        if let e = NSApp.currentEvent, StatusMenu.isMenuClick(e.type, modifiers: e.modifierFlags) {
-            popover.performClose(nil)
-            statusMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 4), in: b)
-            return
+        if let e = NSApp.currentEvent {
+            switch StatusClick.route(e.type, modifiers: e.modifierFlags, taskRunning: state.taskRunning) {
+            case .menu:
+                popover.performClose(nil)
+                statusMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 4), in: b)
+                return
+            case .stop:
+                state.stop()  // the same Stop as the popover's button
+                return
+            case .toggle: break
+            }
         }
         if popover.isShown {
             popover.performClose(nil)
@@ -418,9 +444,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         let w = AppWindows.make(name, state: state) { [weak self] in
             self?.windows[name]?.close()
-            if name != "disclosure" { self?.state.connect() }  // accepting connects by itself
+            if name != "disclosure", name != "permissions" { self?.state.connect() }  // accepting connects by itself
         }
         w.isReleasedWhenClosed = false
+        if name == "permissions" {  // its live check stops with the window
+            var token: NSObjectProtocol?
+            token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                self?.windows["permissions"] = nil
+                if let token { NotificationCenter.default.removeObserver(token) }
+            }
+        }
         w.center()
         windows[name] = w
         w.makeKeyAndOrderFront(nil)
@@ -451,6 +484,10 @@ enum AppWindows {
             view = AnyView(HistoryView(state: state))
             title = "History"
             style.insert(.fullSizeContentView)
+        case "permissions":
+            view = AnyView(PermissionCardView(items: PermissionCard.missing(PermissionsModel.current), done: onboardingDone))
+            style = [.titled, .closable]
+            title = "Freefall permissions"
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
             title = "What Freefall sends"
@@ -475,11 +512,13 @@ enum AppWindows {
 }
 
 /// Menu-bar icon: a template outline at rest, a shaded orange drop while
-/// listening or working, a shaded amber one while paused or waiting.
+/// listening or working, a shaded amber one while paused or waiting, and a
+/// shaded green one for a second when a task finishes.
 enum StatusIcon {
     /// `pulse` is the opacity of the drop while it breathes (1 = full); only the
     /// active look uses it. `sharing` adds the dot on the upper right corner.
-    static func image(look: MenuBarLook, connected: Bool = true, sharing: Bool = false, pulse: CGFloat = 1) -> NSImage {
+    static func image(look: MenuBarLook, connected: Bool = true, sharing: Bool = false, pulse: CGFloat = 1,
+                      shimmer: CGFloat? = nil) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
             let k: CGFloat = 14 / 28
@@ -515,7 +554,11 @@ enum StatusIcon {
                 return true
             }
             // Brand gradient, light at the top left to deep at the bottom right.
-            let colors: [UInt32] = look == .active ? [0xFF8F61, 0xFF6233, 0xE34A1C] : [0xFFE566, 0xFFCC00, 0xE0A800]
+            let colors: [UInt32] = switch look {
+            case .active: [0xFF8F61, 0xFF6233, 0xE34A1C]
+            case .done: [0x7DE08F, 0x34C759, 0x1E9E48]
+            default: [0xFFE566, 0xFFCC00, 0xE0A800]
+            }
             let deep = NSColor(hex: colors[2])
             NSGraphicsContext.saveGraphicsState()
             if look == .active { NSGraphicsContext.current?.cgContext.setAlpha(min(max(pulse, 0), 1)) }
@@ -524,6 +567,14 @@ enum StatusIcon {
             // A soft highlight on the upper left of the round body.
             NSGradient(colors: [NSColor.white.withAlphaComponent(0.30), NSColor.white.withAlphaComponent(0)])?
                 .draw(fromCenter: pt(12.5, 12.5), radius: 0, toCenter: pt(12.5, 12.5), radius: 7 * k, options: [])
+            // Thinking: a soft band of light sweeps from the upper left to the lower right.
+            if let s = shimmer {
+                let b = p.bounds, half: CGFloat = 0.22
+                func along(_ u: CGFloat) -> NSPoint { NSPoint(x: b.minX + u * b.width, y: b.minY + u * b.height) }
+                NSGradient(colorsAndLocations: (NSColor.white.withAlphaComponent(0), 0), (NSColor.white.withAlphaComponent(0.6), 0.5),
+                           (NSColor.white.withAlphaComponent(0), 1))?
+                    .draw(from: along(s - half), to: along(s + half), options: [])
+            }
             // Inner rim in the deep colour (half of the stroke is clipped away).
             p.lineWidth = 1.4
             deep.withAlphaComponent(0.55).setStroke()

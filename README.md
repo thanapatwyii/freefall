@@ -86,6 +86,8 @@ Steps for you, in the Freefall window that opens:
 3. Turn on **Freefall** under System Settings > Privacy & Security > Screen & System Audio Recording, then Accessibility (on macOS 27.3 and later this page is called System & App Protection Override), then Microphone. After Screen Recording, choose **Quit & Reopen**.
 4. Hold the talk shortcut (⌃Space by default) and speak, or click the menu bar icon and type.
 
+Right-click the menu bar icon for Settings, History and Quit, and Option-click it to stop a task that is running.
+
 Then the agent checks what Freefall.app itself is missing:
 
 ```bash
