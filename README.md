@@ -84,7 +84,7 @@ Steps for you, in the Freefall window that opens:
 1. Pick a model and paste its key, or pick **Demo** (no key) or **Local** (Ollama on this Mac).
 2. Read what is sent and to whom, and accept.
 3. Turn on **Freefall** under System Settings > Privacy & Security > Screen & System Audio Recording, then Accessibility (on macOS 27.3 and later this page is called System & App Protection Override), then Microphone. After Screen Recording, choose **Quit & Reopen**.
-4. Hold the talk shortcut (⌃Space by default) and speak, or click the menu bar icon and type.
+4. Hold the talk shortcut (⌃Space by default) and speak. Click the menu bar drop to see what Freefall is doing; the popover has no text field.
 
 Right-click the menu bar icon for Settings, History and Quit, and Option-click it to stop a task that is running.
 

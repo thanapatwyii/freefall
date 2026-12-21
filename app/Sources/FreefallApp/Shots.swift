@@ -76,6 +76,42 @@ enum Shots {
         app.run()
     }
 
+    /// `FreefallApp --render-popover DIR`: the popover as light and dark PNGs at 2x,
+    /// drawn by ImageRenderer with the sample data. Nothing is shown on screen and
+    /// no screen is captured, so a README picture never needs the live desktop.
+    @MainActor static func renderPopover(to dir: String) -> Bool {
+        KeychainStore.service = "ai.freefall.popover-render"
+        isolateSettings()
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        let out = URL(fileURLWithPath: dir)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let state = sample()
+        var ok = true
+        for scheme in [ColorScheme.light, .dark] {
+            let appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            app.appearance = appearance
+            let view = PopoverView(state: state, lookalikeMenu: true)
+                .background(P.surface)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover).stroke(P.hairline, lineWidth: 0.5))
+                .environment(\.colorScheme, scheme)
+            let r = ImageRenderer(content: view)
+            r.scale = 2
+            var image: CGImage?
+            (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance { image = r.cgImage }
+            let file = out.appendingPathComponent("popover-\(scheme == .dark ? "dark" : "light").png")
+            guard let image, let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+                  (try? png.write(to: file)) != nil else {
+                print("failed \(file.path)")
+                ok = false
+                continue
+            }
+            print(file.path)
+        }
+        return ok
+    }
+
     /// Sample tasks shaped like the design mock. Never saved to disk.
     static func sample() -> AppState {
         let s = AppState.shared
