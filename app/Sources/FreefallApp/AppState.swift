@@ -1617,6 +1617,42 @@ enum HistoryStore {
 
 /// Permission checks; none of these prompt.
 final class PermissionsModel: ObservableObject {
+    /// A switch turned on for an older copy (a rebuild or an update changed
+    /// the signature) still shows as on in System Settings, but it does not
+    /// hold for this copy and macOS never asks again, so Freefall sees no
+    /// screen. Clearing Freefall's own entry makes macOS ask afresh, and the
+    /// new grant is tied to this signature. Once per build and service, only
+    /// this app's bundle id: a grant made a minute ago (macOS may still say
+    /// no until a relaunch) is never cleared twice.
+    static func clearStaleGrant(_ service: String, defaults: UserDefaults = .standard) {
+        guard let id = Bundle.main.bundleIdentifier, let build = signatureStamp else { return }
+        let key = "permissionReset.\(service)"
+        guard defaults.string(forKey: key) != build else { return }
+        defaults.set(build, forKey: key)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", service, id]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch {}
+    }
+
+    /// This copy's code signature hash (changes with every rebuild), or nil.
+    static var signatureStamp: String? {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, [], &info) == errSecSuccess,
+              let hash = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
+        else { return nil }
+        return hash.map { String(format: "%02x", $0) }.joined()
+    }
+
     @Published var screen = CGPreflightScreenCaptureAccess()
     @Published var accessibility = AXIsProcessTrusted()
     // Microphone state lives in MicrophonePermission (FreefallClient/Audio.swift).
@@ -1660,9 +1696,13 @@ final class PermissionsModel: ObservableObject {
                 return
             }
         case "Privacy_ScreenCapture":
-            if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+            if !CGPreflightScreenCaptureAccess() {
+                clearStaleGrant("ScreenCapture")
+                _ = CGRequestScreenCaptureAccess()
+            }
         case "Privacy_Accessibility":
             if !AXIsProcessTrusted() {
+                clearStaleGrant("Accessibility")
                 _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             }
         default: break

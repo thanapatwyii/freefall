@@ -105,6 +105,21 @@ public final class BuddyModel: ObservableObject {
 
     /// Off in the app: at rest the buddy hides instead of trailing the pointer.
     public var followPointer = false
+    /// While Freefall is at work (listening, thinking, working, done, saying
+    /// something) the buddy stays near the pointer on a loose leash: it sits
+    /// still while the pointer moves within `leash` points of its rest spot,
+    /// so the pill's Stop button can be reached, and catches up beyond that.
+    /// Never while a confirmation waits, during a flight, a trace or a hold.
+    public var followWhileActive = true
+    /// How far (points) the pointer may wander before an active buddy follows.
+    public static let leash: CGFloat = 140
+    /// A click in Working leaves the buddy on its target this long (seconds),
+    /// so the ripple is seen, before it goes back to the pointer.
+    public static let afterClickHold = 0.8
+    /// The pointer, for a flight that starts while the buddy is hidden.
+    var pointerNow: () -> CGPoint = { Displays.pointer }
+    var catchingUp = false
+    var wasShown = false
     /// Whether the body is drawn now. With `followPointer` off, an idle buddy
     /// with nothing to say or fly to is hidden rather than left mid-screen.
     public var bodyShown: Bool {
@@ -302,6 +317,9 @@ public final class BuddyModel: ObservableObject {
             if let then { landing.append((t + 0.15, then)) }
             return
         }
+        // A hidden buddy takes off from beside the pointer, not from where it
+        // was last seen (maybe another screen).
+        if !wasShown && followWhileActive { pose.tip = Self.rest(for: pointerNow()); velocity = .zero }
         flight = Flight.plan(from: pose.tip, to: target, at: t)
         if let then, let f = flight { landing.append((f.startTime + f.duration + 0.05, then)) }
     }
@@ -333,11 +351,50 @@ public final class BuddyModel: ObservableObject {
 
     // MARK: - Frame step
 
+    /// Where the buddy rests next to the pointer.
+    static func rest(for pointer: CGPoint) -> CGPoint {
+        CGPoint(x: pointer.x + Theme.Buddy.restOffset.width, y: pointer.y + Theme.Buddy.restOffset.height)
+    }
+
+    /// Whether the buddy moves toward the pointer on this frame.
+    func follows(pointer: CGPoint, at t: Double) -> Bool {
+        guard state != .waiting, confirm == nil, !(holdUntil.map { t < $0 } ?? false) else {
+            catchingUp = false
+            return false
+        }
+        if followPointer && state != .working { return true }  // trails the pointer closely
+        guard followWhileActive, bodyShown else {
+            catchingUp = false
+            return false
+        }
+        // Reaching for the pill (Stop): hold still so it can be clicked.
+        if let pill = pillRect, pill.insetBy(dx: -16, dy: -16).contains(pointer) {
+            catchingUp = false
+            return false
+        }
+        let target = Self.rest(for: pointer)
+        let gap = hypot(target.x - pose.tip.x, target.y - pose.tip.y)
+        if catchingUp {
+            if gap < 2 && hypot(velocity.x, velocity.y) < 30 { catchingUp = false }
+        } else if gap > Self.leash {
+            catchingUp = true
+        }
+        return catchingUp
+    }
+
     public func advance(pointer: CGPoint, now t: Double = BuddyModel.now) {
         let dt = lastAdvance == 0 ? 1.0 / 60 : min(0.05, t - lastAdvance)
         lastAdvance = t
         var p = pose
         p.time = t
+        // Shown again after hiding (a new task): appear beside the pointer.
+        let shown = bodyShown
+        if shown && !wasShown && followWhileActive && flight == nil && tracePath == nil {
+            p.tip = Self.rest(for: pointer)
+            velocity = .zero
+            catchingUp = false
+        }
+        wasShown = shown
         // mic level: 40 ms attack, 180 ms release
         let tau = rawLevel > micLevel ? 0.04 : 0.18
         let lv = micLevel + (rawLevel - micLevel) * (1 - exp(-dt / tau))
@@ -362,17 +419,22 @@ public final class BuddyModel: ObservableObject {
                 p.trail = []
                 p.tilt = 0
                 p.scale = 1
-                if flightRipples { clickRipple(at: f.end) }
+                if flightRipples {
+                    clickRipple(at: f.end)
+                    if state == .working && holdUntil == nil { holdUntil = t + Self.afterClickHold }
+                }
             }
-        } else if followPointer && state != .working && state != .waiting && !(holdUntil.map { t < $0 } ?? false) {
+        } else if follows(pointer: pointer, at: t) {
             // Critically-damped-ish spring toward pointer + rest offset.
-            let target = CGPoint(x: pointer.x + Theme.Buddy.restOffset.width, y: pointer.y + Theme.Buddy.restOffset.height)
+            let target = Self.rest(for: pointer)
             let k = 120.0, damp = 2 * sqrt(k) * 0.72
             let ax = k * (target.x - p.tip.x) - damp * velocity.x
             let ay = k * (target.y - p.tip.y) - damp * velocity.y
             velocity = CGPoint(x: velocity.x + ax * dt, y: velocity.y + ay * dt)
             p.tip = CGPoint(x: p.tip.x + velocity.x * dt, y: p.tip.y + velocity.y * dt)
             p.trail = []
+        } else {
+            velocity = .zero
         }
         // landing callbacks
         if !landing.isEmpty {
