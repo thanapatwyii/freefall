@@ -103,7 +103,15 @@ public final class BuddyModel: ObservableObject {
         didSet {}
     }
 
-    public var followPointer = true
+    /// Off in the app: at rest the buddy hides instead of trailing the pointer.
+    public var followPointer = false
+    /// Whether the body is drawn now. With `followPointer` off, an idle buddy
+    /// with nothing to say or fly to is hidden rather than left mid-screen.
+    public var bodyShown: Bool {
+        guard visible else { return false }
+        if followPointer || state != .idle { return true }
+        return flight != nil || tracePath != nil || bubble != nil || confirm != nil
+    }
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
     public var onStop: (() -> Void)?
