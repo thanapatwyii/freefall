@@ -116,7 +116,7 @@ struct SectionHeader: View {
     var trailing: AnyView? = nil
     var body: some View {
         HStack {
-            Text(text).font(T.caption).foregroundStyle(P.ink3)
+            Text(text).font(T.caption).foregroundStyle(P.ink2)
             Spacer()
             trailing
         }
@@ -125,34 +125,56 @@ struct SectionHeader: View {
 
 struct PrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button)
-                .fill(LinearGradient(colors: [P.canopyHi, configuration.isPressed ? P.canopyDeep : P.canopy], startPoint: .top, endPoint: .bottom)))
-            .shadow(color: P.canopy.opacity(0.35), radius: 4, y: 2)
+        HoverTint(pressed: configuration.isPressed, shape: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous), tint: .black) {
+            configuration.label
+                .font(T.label)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.canopyDeep))
+        }
     }
 }
 
 struct SecondaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(P.ink)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button).fill(P.surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).stroke(P.hairlineStrong, lineWidth: 0.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+        HoverTint(pressed: configuration.isPressed, shape: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous), tint: P.ink) {
+            configuration.label
+                .font(T.label)
+                .foregroundStyle(P.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.surface))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).stroke(P.hairlineStrong, lineWidth: 0.5))
+        }
     }
 }
 
 struct LinkButton: ButtonStyle {
     var color: Color = P.ink2
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(T.callout).foregroundStyle(color).opacity(configuration.isPressed ? 0.6 : 1)
+        HoverTint(pressed: configuration.isPressed, shape: RoundedRectangle(cornerRadius: 6, style: .continuous), tint: P.ink) {
+            configuration.label.font(T.callout).foregroundStyle(color)
+                .padding(.horizontal, 6).frame(minHeight: 24)
+        }
+        .padding(.horizontal, -6)  // the text stays where it was; only the hit area grows
+    }
+}
+
+/// The one hover and press feedback for buttons: a 6 % tint on hover,
+/// 12 % while pressed, drawn over the button in its own shape.
+struct HoverTint<S: Shape, Content: View>: View {
+    let pressed: Bool
+    let shape: S
+    let tint: Color
+    @ViewBuilder let content: () -> Content
+    @State private var hovering = false
+    var body: some View {
+        content()
+            .overlay(shape.fill(tint.opacity(pressed ? 0.12 : hovering ? 0.06 : 0)).allowsHitTesting(false))
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .animation(Theme.Motion.reduce ? nil : .easeOut(duration: 0.12), value: hovering)
     }
 }
 
@@ -169,6 +191,8 @@ struct CanopySwitch: ToggleStyle {
                     Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5).frame(width: 17, height: 17).padding(1)
                 }
                 .animation(Theme.Motion.snappy, value: configuration.isOn)
+                .frame(height: 24)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

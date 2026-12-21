@@ -141,10 +141,10 @@ struct HandyOfferCard: View {
                 Spacer(minLength: 8)
                 Button(action: dismiss) {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(P.ink2)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 24, height: 24).contentShape(Circle())
                         .background(Circle().fill(hoverClose ? P.ink.opacity(0.08) : .clear))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressFade())
                 .onHover { hoverClose = $0 }
                 .accessibilityLabel("Dismiss")
             }
@@ -152,7 +152,7 @@ struct HandyOfferCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Text(AutoMode.pick(for: request) == .guide ? "Shows you how" : "Runs in the background")
-                    .font(T.caption).foregroundStyle(P.ink3)
+                    .font(T.caption).foregroundStyle(P.ink2)
                 Spacer()
                 Button("Not now", action: dismiss).buttonStyle(SecondaryButton())
                 Button("Send", action: send).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
