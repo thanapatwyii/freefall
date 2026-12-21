@@ -61,6 +61,7 @@ struct PopoverView: View {
         .frame(width: 360)
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .focusEffectDisabled()  // focus shows as the buttons' own fill, never the system ring
         .background(P.surface)
     }
 
@@ -284,7 +285,7 @@ struct PopoverView: View {
         HStack(spacing: 8) {
             StepGlyph(status: s.status, time: time).background(Circle().fill(P.surface))
             Text(s.text).font(s.status == .active || s.status == .waiting ? T.headline : T.body)
-                .foregroundStyle(s.status == .todo ? P.ink3 : P.ink).lineLimit(1)
+                .foregroundStyle(s.status == .todo ? P.ink2 : P.ink).lineLimit(1)
             Spacer()
             if s.status == .waiting {
                 Text("in \(state.countdown) s").font(T.callout.monospacedDigit().weight(.semibold)).foregroundStyle(P.ink)
@@ -346,6 +347,6 @@ struct PopoverView: View {
 /// Plain button that dims while pressed, for custom-drawn buttons.
 struct PressFade: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        HoverTint(pressed: configuration.isPressed, shape: Capsule(), tint: P.ink) { configuration.label }
     }
 }
