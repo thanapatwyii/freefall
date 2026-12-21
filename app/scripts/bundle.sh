@@ -16,7 +16,9 @@
 #                                      exactly one, else a self-signed one that
 #                                      local-identity.sh creates in its own keychain.
 #                                      FREEFALL_LOCAL_SIGN=1 is the older name.
-#   FREEFALL_SIGNING=adhoc (the default here, and `make app-adhoc`)
+#   FREEFALL_SIGNING unset            the local identity when scripts/setup-signing.sh
+#                                      has made it on this Mac, else ad hoc.
+#   FREEFALL_SIGNING=adhoc (`make app-adhoc`)
 #                                      ad-hoc signature: every rebuild drops the
 #                                      permissions. The DMG build (scripts/build_dmg.sh)
 #                                      never uses a local identity.
@@ -58,13 +60,19 @@ sign_choice() {
   fi
 }
 
-SIGNING="${FREEFALL_SIGNING:-adhoc}"
+LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
+# Unset means: the local identity if scripts/setup-signing.sh already made it on
+# this Mac, else ad hoc exactly as before.
+if [ -z "${FREEFALL_SIGNING:-}" ] && [ -f "$LOCAL_KC" ] && [ -f "$HOME/Library/Application Support/Freefall/signing-keychain.pass" ]; then
+  SIGNING=stable
+else
+  SIGNING="${FREEFALL_SIGNING:-adhoc}"
+fi
 [ "${FREEFALL_LOCAL_SIGN:-0}" = 1 ] && SIGNING=stable
 case "$SIGNING" in
   adhoc|stable) ;;
   *) echo "error: FREEFALL_SIGNING must be adhoc or stable, not $SIGNING" >&2; exit 2 ;;
 esac
-LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
 SIGNED_WITH=""
 if [ -n "$SIGN_ID" ]; then
   SIGNED_WITH="the identity in FREEFALL_SIGN_ID"
