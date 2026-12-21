@@ -70,8 +70,24 @@ struct SettingsView: View {
     var general: some View {
         Form {
             Section(header: FormHeader("Behaviour")) {
-                LabeledContent("Input mode") {
-                    ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
+                Toggle(isOn: $state.autoMode) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pick the mode for me")
+                        Text("How-to questions get Guide, everything else runs in the background.")
+                            .font(T.caption).foregroundStyle(P.ink2)
+                    }
+                }
+                if !state.autoMode {
+                    LabeledContent("Input mode") {
+                        ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
+                    }
+                }
+                Toggle(isOn: $state.handyOffers) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Offer Handy dictations")
+                        Text("A short spoken command in Handy asks to send it here.")
+                            .font(T.caption).foregroundStyle(P.ink2)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
