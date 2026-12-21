@@ -13,6 +13,8 @@ struct PopoverView: View {
     /// The tallest the box may be on the screen it opens on
     /// (`CommandBox.maxHeight`); nil for previews and `--shot` renders.
     var maximumHeight: CGFloat?
+    /// `--render-popover`: ImageRenderer cannot draw an AppKit menu, so the ⋯ button is a lookalike.
+    var lookalikeMenu = false
     @ViewState private var activityHeight: CGFloat = 0
     @State private var hoveredRecent: String?
 
@@ -142,6 +144,9 @@ struct PopoverView: View {
                     .font(T.callout).foregroundStyle(P.ink2).lineLimit(1)
                     .help(state.effectiveMode.note)
             }
+            if lookalikeMenu {
+                ellipsisLabel
+            } else {
             Menu {
                 Button("Settings…", action: openSettings)
                 Button("History", action: openHistory)
@@ -151,15 +156,20 @@ struct PopoverView: View {
                 Divider()
                 Button("Quit Freefall") { NSApp.terminate(nil) }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(P.ink2)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
+                ellipsisLabel
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Settings and more")
+            }
         }
+    }
+
+    private var ellipsisLabel: some View {
+        Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(P.ink2)
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
     }
 
     /// Ready / Working / Not connected, as a tinted pill.
