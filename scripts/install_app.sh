@@ -34,8 +34,24 @@ else
   echo "==> building the brain (first install on this Mac)"
   python3 "$ROOT/scripts/dmg_brain.py" stage --app "$APP" --cache "$HOME/Library/Caches/Freefall/brain-stage"
 fi
-IDENTITY="${FREEFALL_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')}"
-python3 "$ROOT/scripts/dmg_brain.py" sign --app "$APP" --identity "$IDENTITY" --work "$WORK/sign"
+# macOS ties Screen Recording and Accessibility to the signing certificate, so
+# the app keeps the same one as `make app`: "Freefall Local Signing" when
+# scripts/setup-signing.sh made it on this Mac, else Apple Development.
+LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
+if [ -z "${FREEFALL_IDENTITY:-}" ] && [ -f "$LOCAL_KC" ]; then
+  python3 "$ROOT/scripts/dmg_brain.py" sign --app "$APP" --identity "" --work "$WORK/sign"
+  OLD_KCS="$(security list-keychains -d user | tr -d '"' | sed 's/^ *//')"
+  trap 'security list-keychains -d user -s $OLD_KCS' EXIT
+  SIGN_ID="$(cd "$ROOT/app" && scripts/local-identity.sh)"
+  security list-keychains -d user -s $OLD_KCS "$LOCAL_KC"
+  codesign --keychain "$LOCAL_KC" --force --options runtime \
+    --entitlements "$ROOT/app/Resources/Freefall.entitlements" --sign "$SIGN_ID" "$APP"
+  echo "    signed with Freefall Local Signing"
+else
+  IDENTITY="${FREEFALL_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')}"
+  python3 "$ROOT/scripts/dmg_brain.py" sign --app "$APP" --identity "$IDENTITY" --work "$WORK/sign"
+fi
+codesign --verify --strict "$APP" || fail "the new build's signature does not verify; not installing"
 has_brain "$APP" || fail "the new build has no working brain; not installing"
 
 osascript -e 'quit app "Freefall"' >/dev/null 2>&1 || true
