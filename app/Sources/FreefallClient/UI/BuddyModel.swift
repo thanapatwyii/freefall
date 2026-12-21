@@ -16,6 +16,8 @@ public final class BuddyModel: ObservableObject {
         public var trail: [TrailDot] = []
         public var shake: CGFloat = 0
         public var time: Double = 0
+        /// 0...1: fades the body in over `entrance` seconds after it was hidden.
+        public var fade: Double = 1
     }
 
     public struct TrailDot: Equatable, Identifiable {
@@ -122,10 +124,15 @@ public final class BuddyModel: ObservableObject {
     var wasShown = false
     /// Whether the body is drawn now. With `followPointer` off, an idle buddy
     /// with nothing to say or fly to is hidden rather than left mid-screen.
+    /// Seconds the body takes to fade in after being hidden.
+    public static let entrance = 0.15
+    var shownAt: Double?
+    var fadeWasShown = false
+
     public var bodyShown: Bool {
         guard visible else { return false }
         if followPointer || state != .idle { return true }
-        return flight != nil || tracePath != nil || bubble != nil || confirm != nil
+        return flight != nil || tracePath != nil || bubble != nil || confirm != nil || !landing.isEmpty
     }
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
@@ -461,6 +468,9 @@ public final class BuddyModel: ObservableObject {
         if let h = holdUntil, t >= h { holdUntil = nil; velocity = .zero }
         if let r = ripple, t - r.time > 0.6 { ripple = nil }
         if let b = burstStart, t - b > 0.7 { burstStart = nil }
+        if shown && !fadeWasShown { shownAt = t }
+        fadeWasShown = shown
+        p.fade = Theme.Motion.reduce ? 1 : min(1, max(0, (t - (shownAt ?? -.infinity)) / Self.entrance))
         pose = p
     }
 }

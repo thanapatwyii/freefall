@@ -267,6 +267,8 @@ make app                             # .venv brain + app/build/Freefall.app, ad-
 make app-debug                       # same with a faster debug build
 ```
 
+`make install` builds Freefall.app with its brain inside and installs it in /Applications, and it refuses an app that has no brain. `make install-check` confirms the installed app has its brain.
+
 Every ad-hoc build has a new signature, and macOS ties Screen Recording, Accessibility, Input Monitoring and Microphone to it, so after a rebuild those permissions quietly stop working (System Settings still shows them on, for the old build). If you rebuild often, use `make app-stable`: it creates a self-signed signing identity in its own keychain on the first run (`app/scripts/local-identity.sh`) and signs every later build with it, so the permissions you grant once are kept. The identity stays on your Mac and is not a Developer ID. Switching an existing install from ad-hoc to `make app-stable` needs one last round of granting.
 
 On a Mac you rebuild on often, run `app/scripts/setup-signing.sh` once: it makes that identity (safe to run again), and from then on `app/scripts/bundle.sh` signs with it by default, so `codesign -d -r- app/build/Freefall.app` shows the same requirement (`certificate leaf = H"..."`) after every build. Without the setup, a bare `bundle.sh` stays ad-hoc signed as before.
@@ -326,7 +328,7 @@ In every mode, **Esc twice** within one second stops everything. Actions that ne
 The companion shows what Freefall is doing at a glance:
 
 <p align="center">
-  <img src="assets/freefall-app-states-dark.png" alt="The Freefall companion in seven states: Idle hides until there is work, Listening shows rings that follow your voice, Thinking shimmers, Working flies and leaves a trail, Paused is amber and still, Error shakes once with a plain message, Done has landed and verified.">
+  <img src="assets/freefall-app-states-dark.png" alt="The Freefall companion in seven states: Idle stays hidden until needed, Listening shows rings that follow your voice, Thinking shimmers, Working flies and leaves a trail, Paused is amber and still, Error shakes once and says why, Done has landed and verified.">
 </p>
 
 In Background mode, Freefall checks that Cmd+A selected the entire text field before replacing its contents.
