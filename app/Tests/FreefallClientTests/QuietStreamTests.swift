@@ -55,6 +55,29 @@ import Testing
         #expect(box.asked == 1 && box.frames.count == 1)
     }
 
+    /// 2026-12-22: an idle Freefall re-shot the still screen every second, and
+    /// each shot made macOS re-check Focus for every stored notification (the
+    /// Focus service at 85-90% of a core). Resting stretches it to 30 s; work
+    /// brings the ordinary heartbeat back at once.
+    @Test func restingWaitsLongerAndWorkWakesItAtOnce() throws {
+        let (c, box) = try capturer(quiet: 1.5)
+        c.setResting(true)
+        drain(c)
+        c.quietTick()
+        drain(c)
+        #expect(box.asked == 0)  // 1.5 s silent is not 30 s
+        c.setResting(false)  // a task: checked straight away, no waiting for the next tick
+        drain(c)
+        drain(c)
+        #expect(box.asked == 1 && box.frames.count == 1)
+        let (d, dbox) = try capturer(quiet: 31)
+        d.setResting(true)
+        drain(d)
+        d.quietTick()
+        drain(d)
+        #expect(dbox.asked == 1)  // a resting still screen is still re-shot every 30 s
+    }
+
     @Test func aStreamThatCallsBackOrJustSentNeedsNoSnapshot() throws {
         let (c, box) = try capturer(quiet: 1.5)
         c.lastCallback = c.clock.now()  // idle callbacks keep coming

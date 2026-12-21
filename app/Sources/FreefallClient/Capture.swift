@@ -39,6 +39,13 @@ public struct CaptureOptions: Sendable {
     public var jpegQuality: Double = 0.7
     /// Send at least one frame this often even when nothing changed (s).
     public var heartbeat: Double = 1.0
+    /// With no task, plan or microphone (`ScreenCapturer.setResting`), a
+    /// silent stream is re-shot this often instead of every heartbeat. Each
+    /// shot starts and stops a capture in the system, and macOS re-checks
+    /// Focus for every stored notification on each one: at one a second an
+    /// idle Freefall kept the Focus service at 85-90% of a core. A changing
+    /// screen still streams as before; only the still-screen re-shot waits.
+    public var idleHeartbeat: Double = 30
     /// Let the model see Freefall's own windows (overlay, popover).
     public var includeOwnWindows = false
     /// `screen`: the whole display, every window. `app` (Private mode): only
@@ -556,7 +563,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     func quietTick() {
         guard !stopped, !snapshotPending, !regionPending else { return }
         let asked = clock.now()
-        guard asked - lastCallback >= options.heartbeat, asked - lastSent >= options.heartbeat else { return }
+        let gap = resting ? max(options.heartbeat, options.idleHeartbeat) : options.heartbeat
+        guard asked - lastCallback >= gap, asked - lastSent >= gap else { return }
         snapshotPending = true
         let generation = filterGeneration
         snapshot(configuration(for: display)) { [weak self] pb in
@@ -569,6 +577,19 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 // The pixels were taken after `asked`: that is the earliest they can date from.
                 self.process(pb, status: nil, displayTime: nil, captured: asked)
             }
+        }
+    }
+
+    /// Nothing is being worked on (capture queue only).
+    var resting = false
+    /// The session has no task, plan or open microphone: stretch the
+    /// still-screen re-shot to `idleHeartbeat`. Back to work: the next
+    /// re-shot is due on the ordinary heartbeat, checked at once.
+    public func setResting(_ r: Bool) {
+        queue.async { [self] in
+            guard resting != r else { return }
+            resting = r
+            if !r { quietTick() }
         }
     }
 

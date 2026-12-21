@@ -388,7 +388,10 @@ public final class ClientSession {
         } else if config.blankFrames {
             startBlankFrames()
         }
-        stateTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.publishState() }
+        stateTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.noteResting()
+            self?.publishState()
+        }
         return true
     }
 
@@ -407,6 +410,13 @@ public final class ClientSession {
         c.seq = max(c.seq, lastFrameSeq)
         return c
     }
+
+    /// No task, plan, held input or open microphone: the capturer re-shots a
+    /// still screen every `idleHeartbeat` instead of every heartbeat.
+    var isResting: Bool {
+        !planning && !busy && !takeoverPending && executor.held.isEmpty && !microphoneCapturing
+    }
+    func noteResting() { capturer?.setResting(isResting) }
 
     func startCapture() {
         let c = newCapturer()
@@ -906,6 +916,7 @@ public final class ClientSession {
                 // The first response can take seconds. A confirmation
                 // is waiting for the user to click or type.
                 planning = l.label == "Thinking" || l.label == "Working"
+                noteResting()
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
                     halt(nack: nil)
