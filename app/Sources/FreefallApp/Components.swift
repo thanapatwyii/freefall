@@ -161,17 +161,18 @@ struct LinkButton: ButtonStyle {
     }
 }
 
-/// The one hover and press feedback for buttons: a 6 % tint on hover,
-/// 12 % while pressed, drawn over the button in its own shape.
+/// The one hover, focus and press feedback for buttons: a 6 % tint on
+/// hover, 8 % with keyboard focus, 12 % while pressed, drawn over the button in its own shape.
 struct HoverTint<S: Shape, Content: View>: View {
     let pressed: Bool
     let shape: S
     let tint: Color
     @ViewBuilder let content: () -> Content
     @State private var hovering = false
+    @Environment(\.isFocused) private var focused
     var body: some View {
         content()
-            .overlay(shape.fill(tint.opacity(pressed ? 0.12 : hovering ? 0.06 : 0)).allowsHitTesting(false))
+            .overlay(shape.fill(tint.opacity(pressed ? 0.12 : focused ? 0.08 : hovering ? 0.06 : 0)).allowsHitTesting(false))
             .contentShape(shape)
             .onHover { hovering = $0 }
             .animation(Theme.Motion.reduce ? nil : .easeOut(duration: 0.12), value: hovering)
