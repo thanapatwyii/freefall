@@ -258,6 +258,8 @@ struct PopoverView: View {
                             .padding(.horizontal, 8).frame(height: 24).contentShape(Capsule())
                             .background(Capsule().fill(P.surface))
                             .overlay(Capsule().stroke(P.hairlineStrong, lineWidth: 0.5))
+                            .frame(minHeight: 24)  // the click area is 24 pt tall, the pill stays 22
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(PressFade())
                         .accessibilityLabel("Stop task")
