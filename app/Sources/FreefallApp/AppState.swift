@@ -124,6 +124,19 @@ struct MenuBarActivity {
     }
 }
 
+/// How the menu bar icon is drawn. Separate from `isActive`, which also gates updates and the disclosure text.
+enum MenuBarLook: Equatable { case hollow, active, standby }
+
+extension MenuBarActivity {
+    var look: MenuBarLook {
+        switch displayLabel {
+        case .paused, .waiting: return .standby
+        case .listening, .thinking, .working: return .active
+        default: return .hollow
+        }
+    }
+}
+
 /// App-wide state. Settings persist in UserDefaults, history in Application
 /// Support, API keys in the Keychain (never in files).
 final class AppState: ObservableObject {

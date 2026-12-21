@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installMenu()
         u.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = StatusIcon.image(running: false)
+        item.button?.image = StatusIcon.image(look: .hollow, connected: false)
         item.button?.target = self
         item.button?.action = #selector(togglePopover)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -326,24 +326,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         SecureFieldMask.restoreManualAccessibility()  // Electron apps and browsers go back as they were
     }
 
-    /// "Screen → OpenAI" next to the icon while frames stream, with the full
-    /// sentence as tooltip and accessibility label; the bare icon otherwise.
+    /// Icon only: hollow at rest, an orange drop while listening or working,
+    /// an amber one while paused or waiting. The tooltip and accessibility label
+    /// say what is sent and to whom.
     func refreshIndicator() {
         guard let item = statusItem, let b = item.button else { return }
         let activity = state.menuBarActivity
-        b.image = StatusIcon.image(running: activity.isActive)
+        let connected = state.status == .connected
+        item.length = NSStatusItem.squareLength
+        b.title = ""
+        b.imagePosition = .imageOnly
+        b.image = StatusIcon.image(look: activity.look, connected: connected)
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
-        if state.status == .connected {
-            item.length = NSStatusItem.variableLength
-            b.imagePosition = .imageLeading
-            b.title = " " + state.menuBarTitle
+        if connected {
             b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
             b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
         } else {
-            item.length = NSStatusItem.squareLength
-            b.title = ""
-            b.imagePosition = .imageOnly
             b.toolTip = "Freefall: hold \(state.companion.talk.display) to talk. Not sending anything."
             b.setAccessibilityLabel("Freefall\(word)")
         }
@@ -463,9 +462,10 @@ enum AppWindows {
     }
 }
 
-/// Menu-bar icon: template outline, with an orange dot during tasks or microphone capture.
+/// Menu-bar icon: a template outline at rest, a shaded orange drop while
+/// listening or working, a shaded amber one while paused or waiting.
 enum StatusIcon {
-    static func image(running: Bool) -> NSImage {
+    static func image(look: MenuBarLook, connected: Bool = true) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
             let k: CGFloat = 14 / 28
@@ -476,16 +476,29 @@ enum StatusIcon {
             p.appendArc(withCenter: pt(16, 16), radius: 9 * k, startAngle: atan2(7.34 - 16, 18.43 - 16) * 180 / .pi,
                         endAngle: atan2(18.43 - 16, 7.34 - 16) * 180 / .pi, clockwise: false)
             p.close()
-            p.lineWidth = 1.4
-            NSColor.black.setStroke()
-            p.stroke()
-            if running {
-                NSColor(srgbRed: 1, green: 0.384, blue: 0.2, alpha: 1).setFill()
-                NSBezierPath(ovalIn: NSRect(x: 13, y: 13, width: 4, height: 4)).fill()
+            if look == .hollow {
+                p.lineWidth = 1.4
+                NSColor.black.withAlphaComponent(connected ? 1 : 0.45).setStroke()
+                p.stroke()
+                return true
             }
+            // Brand gradient, light at the top left to deep at the bottom right.
+            let colors: [UInt32] = look == .active ? [0xFF8F61, 0xFF6233, 0xE34A1C] : [0xFFBB2E, 0xF2A600, 0xD48A00]
+            let deep = NSColor(hex: colors[2])
+            NSGraphicsContext.saveGraphicsState()
+            p.addClip()
+            NSGradient(colors: colors.map { NSColor(hex: $0) })?.draw(in: p.bounds, angle: 45)
+            // A soft highlight on the upper left of the round body.
+            NSGradient(colors: [NSColor.white.withAlphaComponent(0.30), NSColor.white.withAlphaComponent(0)])?
+                .draw(fromCenter: pt(12.5, 12.5), radius: 0, toCenter: pt(12.5, 12.5), radius: 7 * k, options: [])
+            // Inner rim in the deep colour (half of the stroke is clipped away).
+            p.lineWidth = 1.4
+            deep.withAlphaComponent(0.55).setStroke()
+            p.stroke()
+            NSGraphicsContext.restoreGraphicsState()
             return true
         }
-        img.isTemplate = !running
+        img.isTemplate = look == .hollow
         return img
     }
 }

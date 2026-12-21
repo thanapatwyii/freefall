@@ -30,14 +30,10 @@ struct PopoverView: View {
             if let note = state.brainNote, state.status != .connected {
                 brainProblem(note).padding(.horizontal, 14).padding(.bottom, 10)
             }
-            if state.status == .connected {
-                sending.padding(.horizontal, 14).padding(.bottom, 10)
-            }
             if let offer = state.modelOffer {
                 modelOffer(offer).padding(.horizontal, 14).padding(.bottom, 10)
             }
             askField.padding(.horizontal, 14)
-            talkHint.padding(.horizontal, 14).padding(.top, 6)
             if let note = state.talkMovedNote ?? state.shortcutNote {
                 shortcutNotice(note, dismissable: state.talkMovedNote != nil).padding(.horizontal, 14).padding(.top, 6)
             }
@@ -52,12 +48,11 @@ struct PopoverView: View {
                     activity.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { activityHeight = $0 }
                 }
                 .frame(idealHeight: activityHeight, maxHeight: activityHeight)
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             } else {
                 activity
             }
-            Divider().overlay(P.hairline)
-            footer.padding(.horizontal, 14).padding(.vertical, 9)
         }
         .frame(width: 360)
         .frame(maxHeight: maximumHeight)
@@ -76,7 +71,7 @@ struct PopoverView: View {
                 now(t).padding(14)
             }
             Divider().overlay(P.hairline)
-            recent.padding(14)
+            recent.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
         }
     }
 
@@ -132,16 +127,6 @@ struct PopoverView: View {
         .onAppear { if state.chatgptSignIn == .unchecked { state.checkChatGPTPlan() } }
     }
 
-    /// What streams, and to whom, while connected.
-    var sending: some View {
-        HStack(spacing: 6) {
-            Circle().fill(P.canopy).frame(width: 6, height: 6)
-            Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).lineLimit(2)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     var header: some View {
         HStack(spacing: 8) {
             DropMark(size: 16)
@@ -151,12 +136,21 @@ struct PopoverView: View {
                 Circle().fill(statusText.1).frame(width: 6, height: 6)
                 Text(statusText.0).font(T.caption).foregroundStyle(P.ink2)
             }
+            .help(state.status == .connected ? state.sendingText : "")
             .accessibilityElement(children: .combine)
-            Button(action: openSettings) {
+            .accessibilityValue(state.status == .connected ? state.sendingText : "")
+            Menu {
+                Button("Settings…", action: openSettings)
+                Button("History", action: openHistory)
+                Divider()
+                Button("Quit Freefall") { NSApp.terminate(nil) }
+            } label: {
                 Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(P.ink2).frame(width: 24, height: 24)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Settings and more")
         }
     }
 
@@ -174,12 +168,13 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
             .help("Talk: hold \(state.companion.talk.display)")
-            TextField("Ask Freefall to do something", text: $state.draft)
+            TextField("Ask, or hold \(state.companion.talk.display) to talk", text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(T.body)
                 .foregroundStyle(P.ink)
                 .focused($askFocused)
                 .onSubmit { state.ask(state.draft) }
+                .accessibilityHint("Hold \(state.companion.talk.words) to talk, from any app")
         }
         .padding(.leading, 6)
         .padding(.trailing, 8)
@@ -188,22 +183,7 @@ struct PopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field).stroke(askFocused ? P.canopy.opacity(0.6) : P.hairline, lineWidth: askFocused ? 1.5 : 0.5))
     }
 
-    /// The talk shortcut, in words, right under the field (users asked for a
-    /// shortcut that already existed), plus the instant commands.
-    var talkHint: some View {
-        HStack(spacing: 6) {
-            Text("Hold").font(T.caption).foregroundStyle(P.ink2)
-            Keycap(text: state.companion.talk.display)
-            Text("to talk from any app").font(T.caption).foregroundStyle(P.ink2)
-            Spacer(minLength: 4)
-            Text("Instant: \u{201C}scroll down\u{201D}").font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
-                .help("Instant commands need no model: " + Freefall.instantExamples.joined(separator: ", "))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Talk shortcut: hold \(state.companion.talk.words), from any app")
-    }
-
-    /// Under the talk hint: the shortcut was changed for this Mac, or the
+    /// Under the ask field: the shortcut was changed for this Mac, or the
     /// chosen one is held by macOS or another app (also in Settings > Shortcuts).
     func shortcutNotice(_ note: String, dismissable: Bool) -> some View {
         HStack(alignment: .top, spacing: 6) {
@@ -236,24 +216,27 @@ struct PopoverView: View {
             Circle().fill(state.live ? P.canopy : P.ink3).frame(width: 6, height: 6)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Live").font(T.label).foregroundStyle(P.ink)
-                Text(state.live ? (state.liveDetail ?? "Listening and watching") : "Talk while it watches and acts")
-                    .font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
+                if state.live {
+                    Text(state.liveDetail ?? "Listening and watching").font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
+                }
             }
             Spacer()
             Toggle("", isOn: Binding(get: { state.live }, set: { state.setLive($0) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityLabel("Live mode")
         }
+        .help("Talk while it watches and acts")
     }
 
     var mode: some View {
         VStack(alignment: .leading, spacing: 7) {
             liveToggle.padding(.bottom, 3)
             ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
-            Text(BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide
-                 ? "The Demo model always runs as a dry run (or Guide): it plans and clicks nothing."
-                 : state.mode.note).font(T.callout).foregroundStyle(P.ink2)
-                .animation(Theme.Motion.snappy, value: state.mode)
+                .help(state.mode.note)
+            if BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide {
+                Text("The Demo model always runs as a dry run (or Guide): it plans and clicks nothing.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+            }
         }
     }
 
@@ -354,15 +337,6 @@ struct PopoverView: View {
                 .frame(height: 26)
                 .accessibilityElement(children: .combine)
             }
-        }
-    }
-
-    var footer: some View {
-        HStack(spacing: 14) {
-            Button("History", action: openHistory).buttonStyle(LinkButton())
-            Button("Settings", action: openSettings).buttonStyle(LinkButton())
-            Spacer()
-            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(LinkButton())
         }
     }
 
