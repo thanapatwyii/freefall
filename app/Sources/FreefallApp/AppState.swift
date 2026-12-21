@@ -185,6 +185,17 @@ final class AppState: ObservableObject {
         set { defaults.set(newValue, forKey: "providerPickedForMe") }
     }
     var pickingFirstModel = false
+    /// Automatic (default on): each request picks its own mode (`AutoMode`),
+    /// so the popover has no mode switch. Off: the mode set in Settings.
+    @Published var autoMode: Bool {
+        didSet {
+            defaults.set(autoMode, forKey: "autoMode")
+            if autoMode, mode == .dryRun, forcedMode == nil { mode = .background }
+        }
+    }
+    /// Offer short Handy dictations as Freefall requests (`HandyWatch`).
+    @Published var handyOffers: Bool { didSet { defaults.set(handyOffers, forKey: "handyOffers"); handyOffersChanged() } }
+    var handyOffersChanged: () -> Void = {}
     @Published var driveConsent: Bool { didSet { defaults.set(driveConsent, forKey: "driveConsent"); if !driveConsent && mode == .drive { mode = .background } } }
     /// Ask before sending, deleting, paying or entering credentials (default
     /// on). Off: Freefall asks only before quitting an app or closing a window
@@ -475,7 +486,14 @@ final class AppState: ObservableObject {
         } else {
             companion = CompanionSettings.load(from: d)
         }
-        mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
+        let automatic = d.object(forKey: "autoMode") as? Bool ?? true
+        autoMode = automatic
+        handyOffers = d.object(forKey: "handyOffers") as? Bool ?? true
+        let savedMode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
+        // Automatic never starts in a practice run (History's replay sets one).
+        let startMode: InputMode = automatic && savedMode == .dryRun ? .background : savedMode
+        if startMode != savedMode { d.set(startMode.rawValue, forKey: "mode") }  // tools that read the setting see it too
+        mode = startMode
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
         if let saved = d.string(forKey: "provider") {
             provider = saved
@@ -1050,6 +1068,12 @@ final class AppState: ObservableObject {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             return  // the draft stays, so the request can be sent again once it is fixed
         }
+        // Automatic: a how-to question runs in Guide, the rest in Background.
+        // Never while a task runs: changing the mode ends the session.
+        if autoMode, !replay, forcedMode == nil, current == nil {
+            let picked = AutoMode.pick(for: t)
+            if picked != mode { mode = picked }
+        }
         if let session, status == .connected, disclosureAccepted {
             session.sendText(t, replay: replay)  // also resumes input after a stop
         } else {
@@ -1514,6 +1538,19 @@ final class AppState: ObservableObject {
         }
         HistoryStore.save(tasks, session: brainSession)
         demoProgress(t)
+        returnToAutoDefault(after: t)
+    }
+
+    /// Automatic: a Guide question or a History replay (dry run) holds its
+    /// mode only for that task; the next request, an agent's included, runs
+    /// in Background again. Deferred, as the mode change ends the session.
+    func returnToAutoDefault(after t: TaskUpdated) {
+        guard autoMode, forcedMode == nil, t.state != "active", t.state != "queued", mode == .guide || mode == .dryRun else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.autoMode, self.forcedMode == nil, self.current == nil,
+                  self.mode == .guide || self.mode == .dryRun else { return }
+            self.mode = .background
+        }
     }
 
     func commandDone(_ c: WireCommand, _ out: ExecOutcome) {

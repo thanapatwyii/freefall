@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var openHotkey: Hotkey?
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
+    /// Handy dictations that read as commands become a "Send to Freefall?" card.
+    let handyWatch = HandyWatch()
+    let handyPanel = HandyOfferPanel()
     private var indicatorObserver: AnyCancellable?
     /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
@@ -102,6 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
+        handyWatch.offer = { [weak self] _, request in
+            guard let self, self.state.handyOffers, self.state.onboarded else { return }
+            self.handyPanel.show(request: request) { [weak self] in self?.state.ask(request) }
+        }
+        state.handyOffersChanged = { [weak self] in self?.refreshHandyWatch() }
+        refreshHandyWatch()
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
         state.recordStatus()  // what `freefall-client doctor` reports for this app, not for a terminal
@@ -162,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         commandPanel?.close()
         popover.contentViewController = commandView(on: screen).makeController()
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
+        PopoverBackdrop.install(in: popover)
     }
 
     func commandView(on screen: NSScreen) -> PopoverView {
@@ -173,6 +183,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// Watches the shown popover's window; AppKit can move or grow it after
     /// it opens (the opening animation, content that grows).
     private var popoverWatch: [NSObjectProtocol] = []
+
+    func refreshHandyWatch() {
+        if state.handyOffers && handyWatch.available { handyWatch.start() } else { handyWatch.stop(); handyPanel.close() }
+    }
 
     func popoverDidShow(_ notification: Notification) {
         guard let w = popover.contentViewController?.view.window else { return }
@@ -557,4 +571,25 @@ if let i = argv.firstIndex(of: "--render-onboarding"), i + 1 < argv.count {
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
+}
+
+/// Paints the popover's own frame (the arrow included) in the solid surface
+/// colour, so the box reads white instead of the grey menu material.
+final class PopoverBackdrop: NSView {
+    static func install(in popover: NSPopover) {
+        guard let frame = popover.contentViewController?.view.window?.contentView?.superview,
+              !frame.subviews.contains(where: { $0 is PopoverBackdrop }) else { return }
+        let v = PopoverBackdrop(frame: frame.bounds)
+        v.autoresizingMask = [.width, .height]
+        frame.addSubview(v, positioned: .below, relativeTo: nil)
+    }
+
+    static let surface = NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua]) != nil
+            ? NSColor(srgbRed: 0x1D / 255, green: 0x1F / 255, blue: 0x26 / 255, alpha: 1) : .white
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = Self.surface.cgColor }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }
