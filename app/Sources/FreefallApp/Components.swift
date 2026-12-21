@@ -191,6 +191,8 @@ struct CanopySwitch: ToggleStyle {
                     Capsule().fill(configuration.isOn ? P.canopy : P.ink.opacity(0.12)).frame(width: 32, height: 19)
                     Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5).frame(width: 17, height: 17).padding(1)
                 }
+                .frame(minWidth: 32, minHeight: 24)  // the click area is 24 pt tall, the switch stays 32 x 19
+                .contentShape(Rectangle())
                 .animation(Theme.Motion.snappy, value: configuration.isOn)
                 .frame(height: 24)
                 .contentShape(Rectangle())

@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let handyWatch = HandyWatch()
     let handyPanel = HandyOfferPanel()
     private var indicatorObserver: AnyCancellable?
+    /// The listening pulse on the menu bar drop (a timer that exists only while listening).
+    private lazy var pulse = MenuBarPulseDriver(onFrame: { [weak self] in self?.refreshIcon() })
+    private var reduceMotionObserver: NSObjectProtocol?
     /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
     var updates: UpdateController?
@@ -86,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.setAccessibilityLabel("Freefall")
         statusItem = item
+        reduceMotionObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshIndicator()
+        }
 
         popover.behavior = .transient
         popover.delegate = self
@@ -350,7 +357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.length = NSStatusItem.squareLength
         b.title = ""
         b.imagePosition = .imageOnly
-        b.image = StatusIcon.image(look: activity.look, connected: connected)
+        pulse.update(activity)
+        refreshIcon()
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
         if connected {
@@ -362,9 +370,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    /// Draws the drop for the current state: its look, the listening pulse, and the
+    /// sharing dot while the screen is being sent. Called on every pulse frame.
+    func refreshIcon() {
+        guard let b = statusItem?.button else { return }
+        b.image = StatusIcon.image(look: state.menuBarActivity.look, connected: state.status == .connected,
+                                   sharing: state.isSharing, pulse: pulse.opacity)
+    }
+
     @objc func togglePopover() {
         guard let b = statusItem?.button else { return }
-        if let e = NSApp.currentEvent, e.type == .rightMouseUp || e.modifierFlags.contains(.control) {
+        if let e = NSApp.currentEvent, StatusMenu.isMenuClick(e.type, modifiers: e.modifierFlags) {
             popover.performClose(nil)
             statusMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 4), in: b)
             return
@@ -380,29 +396,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Right-click (or Control-click) on the menu-bar icon.
     func statusMenu() -> NSMenu {
-        let m = NSMenu()
-        m.autoenablesItems = false
-        if let u = updates {
-            let check = NSMenuItem(title: u.menuTitle, action: #selector(UpdateController.menuAction), keyEquivalent: "")
-            check.target = u
-            check.isEnabled = u.menuEnabled
-            m.addItem(check)
-            if let old = u.installer.rollbackVersion {
-                let back = NSMenuItem(title: "Go back to Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
-                                      keyEquivalent: "")
-                back.target = u
-                m.addItem(back)
-            }
-            m.addItem(.separator())
-        }
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
-        settings.target = self
-        m.addItem(settings)
-        m.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        return m
+        StatusMenu.make(target: self, settings: #selector(openSettingsWindow), history: #selector(openHistoryWindow), updates: updates)
     }
 
     @objc func openSettingsWindow() { show("settings") }
+    @objc func openHistoryWindow() { show("history") }
 
     /// The app menu's update item follows the update phase (title, progress, enabled).
     func refreshUpdateItem() {
@@ -479,7 +477,9 @@ enum AppWindows {
 /// Menu-bar icon: a template outline at rest, a shaded orange drop while
 /// listening or working, a shaded amber one while paused or waiting.
 enum StatusIcon {
-    static func image(look: MenuBarLook, connected: Bool = true) -> NSImage {
+    /// `pulse` is the opacity of the drop while it breathes (1 = full); only the
+    /// active look uses it. `sharing` adds the dot on the upper right corner.
+    static func image(look: MenuBarLook, connected: Bool = true, sharing: Bool = false, pulse: CGFloat = 1) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
             let k: CGFloat = 14 / 28
@@ -490,16 +490,35 @@ enum StatusIcon {
             p.appendArc(withCenter: pt(16, 16), radius: 9 * k, startAngle: atan2(7.34 - 16, 18.43 - 16) * 180 / .pi,
                         endAngle: atan2(18.43 - 16, 7.34 - 16) * 180 / .pi, clockwise: false)
             p.close()
+            // The sharing dot: the system's screen-recording purple on the coloured drops, plain
+            // template black on the hollow one (the menu bar tints it).
+            func drawDot() {
+                guard sharing else { return }
+                let r: CGFloat = 2.6
+                let dot = NSBezierPath(ovalIn: NSRect(x: 14.6 - r, y: 3.4 - r, width: 2 * r, height: 2 * r))
+                if look == .hollow {
+                    NSColor.black.setFill()
+                    dot.fill()
+                } else {
+                    NSColor(hex: 0xAF52DE).setFill()
+                    dot.fill()
+                    NSColor.black.withAlphaComponent(0.35).setStroke()
+                    dot.lineWidth = 0.8
+                    dot.stroke()
+                }
+            }
             if look == .hollow {
                 p.lineWidth = 1.4
                 NSColor.black.withAlphaComponent(connected ? 1 : 0.45).setStroke()
                 p.stroke()
+                drawDot()
                 return true
             }
             // Brand gradient, light at the top left to deep at the bottom right.
-            let colors: [UInt32] = look == .active ? [0xFF8F61, 0xFF6233, 0xE34A1C] : [0xFFBB2E, 0xF2A600, 0xD48A00]
+            let colors: [UInt32] = look == .active ? [0xFF8F61, 0xFF6233, 0xE34A1C] : [0xFFE566, 0xFFCC00, 0xE0A800]
             let deep = NSColor(hex: colors[2])
             NSGraphicsContext.saveGraphicsState()
+            if look == .active { NSGraphicsContext.current?.cgContext.setAlpha(min(max(pulse, 0), 1)) }
             p.addClip()
             NSGradient(colors: colors.map { NSColor(hex: $0) })?.draw(in: p.bounds, angle: 45)
             // A soft highlight on the upper left of the round body.
@@ -510,6 +529,7 @@ enum StatusIcon {
             deep.withAlphaComponent(0.55).setStroke()
             p.stroke()
             NSGraphicsContext.restoreGraphicsState()
+            drawDot()
             return true
         }
         img.isTemplate = look == .hollow
