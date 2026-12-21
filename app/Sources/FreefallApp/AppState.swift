@@ -1624,7 +1624,11 @@ final class PermissionsModel: ObservableObject {
     /// new grant is tied to this signature. Once per build and service, only
     /// this app's bundle id: a grant made a minute ago (macOS may still say
     /// no until a relaunch) is never cleared twice.
+    /// A copy signed with a certificate (Freefall Local Signing, Apple
+    /// Development) keeps its grants across rebuilds, so an "off" there is a
+    /// real off and clearing it would only wipe the user's entry: skip it.
     static func clearStaleGrant(_ service: String, defaults: UserDefaults = .standard) {
+        guard !signedWithCertificate else { return }
         guard let id = Bundle.main.bundleIdentifier, let build = signatureStamp else { return }
         let key = "permissionReset.\(service)"
         guard defaults.string(forKey: key) != build else { return }
@@ -1638,6 +1642,20 @@ final class PermissionsModel: ObservableObject {
             try p.run()
             p.waitUntilExit()
         } catch {}
+    }
+
+    /// True when this copy is signed with a certificate rather than ad hoc,
+    /// so macOS ties its privacy grants to the certificate, not the build.
+    static var signedWithCertificate: Bool {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let certs = (info as? [String: Any])?[kSecCodeInfoCertificates as String] as? [Any]
+        else { return false }
+        return !certs.isEmpty
     }
 
     /// This copy's code signature hash (changes with every rebuild), or nil.
