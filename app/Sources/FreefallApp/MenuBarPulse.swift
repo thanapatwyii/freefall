@@ -2,13 +2,14 @@ import AppKit
 import FreefallCore
 
 /// The menu bar drop breathes while Freefall listens (the microphone is open):
-/// a soft fade between full and about half opacity, one cycle per 1.6 s. It
+/// a soft fade between full and 70% opacity, one cycle per 1.6 s. It
 /// only runs while listening, never under System Settings "Reduce motion", and
 /// at a low frame rate so it costs next to nothing.
 enum MenuBarPulse {
     static let period: TimeInterval = 1.6
     static let framesPerSecond = 10
-    static let lowOpacity: CGFloat = 0.55
+    /// 70%: at 55% the orange read as brown on a dark menu bar.
+    static let lowOpacity: CGFloat = 0.70
 
     /// 1 at the start of a cycle (full), `lowOpacity` half a cycle later.
     static func opacity(at time: TimeInterval) -> CGFloat {

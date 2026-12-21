@@ -125,7 +125,7 @@ struct MenuBarActivity {
 }
 
 /// How the menu bar icon is drawn. Separate from `isActive`, which also gates updates and the disclosure text.
-enum MenuBarLook: Equatable { case hollow, active, standby }
+enum MenuBarLook: Equatable { case hollow, active, standby, done }
 
 extension MenuBarActivity {
     var look: MenuBarLook {
