@@ -293,6 +293,40 @@ import Testing
         #expect(after["frames_held"] == nil)
     }
 
+    /// 2026-12-22: an idle Freefall popped "can't check this page" on every
+    /// page it could not read. The hold stays (nothing is sent), the message
+    /// waits until a task needs the screen.
+    @MainActor @Test func anIdleFreefallHoldsFramesWithoutAMessage() {
+        var cfg = SessionConfig()
+        cfg.captureEnabled = false
+        cfg.inputTap = false
+        let s = ClientSession(config: cfg, overlay: OverlayController())
+        var sent: [Envelope] = []
+        s.connection.sentTap = { sent.append($0) }
+        func label(_ l: String) { s.handle(Envelope(type: EventType.labelUpdated, ts: 0, data: ["label": .string(l)])) }
+        s.heldFrames(.webFieldUnknown, since: 0)
+        s.showHoldIfWorking()
+        #expect(s.overlay?.model.state != .error)
+        guard case .object(let o) = sent.last(where: { $0.type == EventType.clientState })?.data else { Issue.record("no client.state"); return }
+        #expect(o["frames_held"] == .string(SecureFieldMask.Hold.webFieldUnknown.rawValue))  // still held
+        // A task starts on that page: now the user hears why, once.
+        label("Thinking")
+        s.showHoldIfWorking()
+        #expect(s.overlay?.model.state == .error)
+        s.overlay?.model.set(state: .thinking)
+        s.showHoldIfWorking()
+        #expect(s.overlay?.model.state == .thinking)
+        // The task ends, the page is still held: quiet again.
+        label("Listening")
+        s.showHoldIfWorking()
+        #expect(s.overlay?.model.state != .error)
+        // A hold that begins during a task speaks up at once.
+        s.heldFrames(nil, since: 0)
+        label("Working")
+        s.heldFrames(.webPageHidden, since: 0)
+        #expect(s.overlay?.model.state == .error)
+    }
+
     @Test func aCappedScanIsLoggedOncePerApp() {
         let (m, box) = mask { _ in .none }
         m.scan = { _ in .init(rects: [], capped: true) }

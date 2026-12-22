@@ -390,6 +390,7 @@ public final class ClientSession {
         }
         stateTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.noteResting()
+            self?.showHoldIfWorking()
             self?.publishState()
         }
         return true
@@ -816,8 +817,21 @@ public final class ClientSession {
     }
 
     /// Frames held for a while (SecureFieldMask): the brain pauses until they
-    /// flow again, and the user sees why.
+    /// flow again, and the user sees why while something is being worked on.
     var framesHeld: (why: SecureFieldMask.Hold, since: Double)?
+    /// The hold the overlay already explained during this piece of work.
+    private var holdShown: SecureFieldMask.Hold?
+
+    /// Say why the screen is held back only while a task, held input or open
+    /// microphone needs it. An idle Freefall stays quiet on every page it
+    /// cannot check; work that starts during a hold gets the reason then.
+    func showHoldIfWorking() {
+        guard let why = framesHeld?.why, !isResting else { holdShown = nil; return }
+        guard holdShown != why else { return }
+        holdShown = why
+        overlay?.model.showError(why.overlayText)
+    }
+
     /// The last frame seq sent this session, across capture restarts.
     var lastFrameSeq: UInt32 = 0
 
@@ -835,10 +849,10 @@ public final class ClientSession {
         framesHeld = why.map { ($0, since) }
         if let why {
             events.log("frames held for \(Int(clock.now() - since)) s: \(why.rawValue)")
-            overlay?.model.showError(why.overlayText)
         } else {
             events.log("frames flow again")
         }
+        showHoldIfWorking()
         lastState = nil  // report the change now
         publishState(force: true)
     }
