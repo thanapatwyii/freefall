@@ -441,3 +441,17 @@ private func permissions(screen: Bool = true, ax: Bool = true, mic: InputReadine
     let missingNow = PermissionCard.missing(permissions(screen: false, ax: false))
     #expect(missingNow.allSatisfy { PermissionCard.isGranted($0, permissions()) }, "all granted: every row ticked, the card closes")
 }
+
+/// A stop is shown, then the menu bar rests; work that starts meanwhile stays.
+@MainActor @Test func pausedRestsByItselfButNeverOverNewWork() async throws {
+    let store = UserDefaults(suiteName: "freefall-paused-rest-\(UUID().uuidString)")!
+    let state = AppState(store: store)
+    state.brainLabel(.paused, rest: 0.05)
+    #expect(state.label == .paused)
+    for _ in 0..<100 where state.label == .paused { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(state.label == .idle)
+    state.brainLabel(.paused, rest: 0.05)
+    state.brainLabel(.working)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(state.label == .working)
+}

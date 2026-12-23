@@ -355,6 +355,7 @@ final class AppState: ObservableObject {
 
     @Published var status: ConnectionStatus = .off
     @Published var label: BuddyState = .idle
+    private var pausedRest: Task<Void, Never>?
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
     @Published var listening = false
@@ -1035,7 +1036,7 @@ final class AppState: ObservableObject {
             self?.demoSaid = text
             self?.showAnswer(text)
         }
-        s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
+        s.events.label = { [weak self] l in self?.brainLabel(BuddyState(label: l.label)) }
         // The companion shows the brain's resting Listening only while the
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
@@ -1272,6 +1273,20 @@ final class AppState: ObservableObject {
             clearAudioWarning()
         } else {
             DispatchQueue.main.async { [weak self] in self?.clearAudioWarning() }
+        }
+    }
+
+    /// The brain sends Paused once, after a stop, and nothing when it is over:
+    /// the menu bar rests with the buddy instead of staying amber for good.
+    func brainLabel(_ l: BuddyState, rest: Double = BuddyModel.noticeSeconds) {
+        label = l
+        pausedRest?.cancel()
+        pausedRest = nil
+        guard l == .paused else { return }
+        pausedRest = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(rest))
+            guard !Task.isCancelled, let self, self.label == .paused else { return }
+            self.label = .idle
         }
     }
 

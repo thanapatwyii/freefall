@@ -91,4 +91,28 @@ import Testing
         #expect(gap(m.pose.tip, tip) < 0.5)
         _ = t
     }
+
+    /// After a stop the brain says Paused once and then nothing: the buddy
+    /// shows it, then hides, and no longer follows the pointer.
+    @Test(arguments: ["Stopped", "Paused"]) func aStopIsShownThenTheBuddyRests(word: String) {
+        let m = BuddyModel()
+        m.followPointer = false
+        m.set(state: .paused, text: word)
+        var t = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 2)
+        #expect(m.bodyShown && m.labelText == word)
+        t = run(m, pointer: CGPoint(x: 400, y: 300), from: t, seconds: 3)
+        #expect(m.state == .idle && !m.bodyShown && m.labelText.isEmpty)
+        let tip = m.pose.tip
+        _ = run(m, pointer: CGPoint(x: 1500, y: 900), from: t, seconds: 1)
+        #expect(gap(m.pose.tip, tip) < 0.5)
+    }
+
+    /// Work that starts right after a stop is not cut short by its reset.
+    @Test func workAfterAStopKeepsTheBuddy() {
+        let m = BuddyModel()
+        m.setLabel("Paused")
+        m.setLabel("Working", detail: "Opening Mail")
+        _ = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 6)
+        #expect(m.state == .working && m.bodyShown)
+    }
 }

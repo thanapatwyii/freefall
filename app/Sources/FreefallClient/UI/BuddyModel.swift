@@ -105,6 +105,9 @@ public final class BuddyModel: ObservableObject {
         didSet {}
     }
 
+    /// How long Done, an error or Paused stays up before the buddy rests.
+    public static let noticeSeconds = 4.0
+
     /// Off in the app: at rest the buddy hides instead of trailing the pointer.
     public var followPointer = false
     /// While Freefall is at work (listening, thinking, working, done, saying
@@ -172,7 +175,9 @@ public final class BuddyModel: ObservableObject {
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }
-        stateReset = (s == .error || s == .done) ? Self.now + 4 : nil
+        // Paused rests too: a stop is over once it is shown, and a buddy that
+        // kept saying "Stopped" followed the pointer until the next request.
+        stateReset = (s == .error || s == .done || s == .paused) ? Self.now + Self.noticeSeconds : nil
         if s != .waiting, let c = confirm {
             // Never drop a pending confirmation silently: the brain is blocked
             // on the reply. Leaving the waiting state answers no.
