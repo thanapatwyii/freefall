@@ -115,4 +115,50 @@ import Testing
         _ = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 6)
         #expect(m.state == .working && m.bodyShown)
     }
+
+    /// The user's own words fade a few seconds after they last changed, so
+    /// they cannot keep the buddy on the pointer.
+    @Test func wordsHeardDoNotKeepTheBuddy() {
+        let m = BuddyModel()
+        m.transcript("open Mail")
+        var t = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 5)
+        #expect(m.bodyShown && m.bubble?.opacity(at: t) == 1)
+        t = run(m, pointer: CGPoint(x: 400, y: 300), from: t, seconds: 3)
+        #expect(m.bubble == nil && !m.bodyShown)
+    }
+
+    /// Talking with no answer from the brain ends; a brain at work does not.
+    @Test func thinkingEndsWhenTheBrainStaysSilent() {
+        let m = BuddyModel()
+        m.awaitAnswer()
+        let t = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 8)
+        #expect(m.state == .thinking)
+        _ = run(m, pointer: CGPoint(x: 400, y: 300), from: t, seconds: 4)
+        #expect(m.state == .idle && !m.bodyShown)
+        m.awaitAnswer()
+        m.setLabel("Thinking")
+        _ = run(m, pointer: CGPoint(x: 400, y: 300), from: BuddyModel.now, seconds: 15)
+        #expect(m.state == .thinking)
+    }
+
+    /// A lost brain ends its work, never a notice.
+    @Test func aLostBrainEndsItsWork() {
+        let m = BuddyModel()
+        m.setLabel("Working", detail: "Opening Mail")
+        #expect(m.endWork() && m.state == .idle && !m.bodyShown)
+        #expect(!m.endWork())
+        m.showError("Microphone unavailable")
+        #expect(!m.endWork() && m.state == .error)
+    }
+
+    /// Every stop shows Stopped, also when the brain is already paused.
+    @Test func aSecondStopAlsoEndsThinking() {
+        let o = OverlayController()
+        let s = ClientSession(config: SessionConfig(), overlay: o)
+        for _ in 0..<2 {
+            o.model.set(state: .thinking)
+            s.userStop()
+            #expect(o.model.state == .paused)
+        }
+    }
 }

@@ -1384,6 +1384,8 @@ public final class ClientSession {
     public func userStop() {
         stopped = true
         halt(nack: .escape)
+        // Shown here too: a brain that is already paused does not say it again.
+        overlay?.model.set(state: .paused, text: "Stopped")
     }
 
     /// Cancel pending work, release held input, tell the brain.

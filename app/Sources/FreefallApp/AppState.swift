@@ -773,6 +773,7 @@ final class AppState: ObservableObject {
         connectionAttempt = attempt
         session?.close()
         session = nil
+        overlay.model.endWork()  // the closed session can no longer end it
         brainReportsVoiceLocal = nil  // the next brain says for itself
         brainReportsSpecs = []
         brainReportsDecider = nil
@@ -1024,6 +1025,7 @@ final class AppState: ObservableObject {
             let lost = self.status == .connected || self.reconnectAttempt > 0
             self.status = .unreachable(why)
             self.failPending(why)
+            if self.overlay.model.endWork() { self.overlay.model.showError("No brain to talk to") }
             if self.live { self.endLive(notify: false) }
             if lost { self.recover(after: why) }
         }
@@ -1422,7 +1424,7 @@ final class AppState: ObservableObject {
         endAudioCapture()
         listening = false
         session?.endAudio()
-        overlay.model.set(state: .thinking)
+        overlay.model.awaitAnswer()
     }
 
     // MARK: - Companion: microphone, answer, memory

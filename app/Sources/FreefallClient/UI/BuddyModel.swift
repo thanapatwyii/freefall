@@ -32,6 +32,9 @@ public final class BuddyModel: ObservableObject {
         public var text: String
         public var style: Style
         public var start: Double
+        /// How long the user's own words stay after they last changed. Without
+        /// an end they kept the buddy shown, trailing the pointer, for good.
+        public static let transcriptSeconds = 6.0
         /// Characters visible at `time` (type-on 22 ms per char, capped 0.9 s).
         public func visible(at time: Double) -> Int {
             guard style == .say else { return text.count }
@@ -39,13 +42,15 @@ public final class BuddyModel: ObservableObject {
             return min(text.count, max(0, Int((time - start) / per)))
         }
         public func expired(at time: Double) -> Bool {
-            guard style == .say else { return false }
+            guard style == .say else { return time > start + Self.transcriptSeconds + Theme.Duration.slow }
             let typed = min(0.9, 0.022 * Double(text.count))
             let words = Double(text.split(separator: " ").count)
             return time > start + typed + 3 + 0.04 * words + Theme.Duration.slow
         }
         public func opacity(at time: Double) -> Double {
-            guard style == .say else { return 1 }
+            guard style == .say else {
+                return max(0, min(1, 1 - (time - start - Self.transcriptSeconds) / Theme.Duration.slow))
+            }
             let typed = min(0.9, 0.022 * Double(text.count))
             let words = Double(text.split(separator: " ").count)
             let fadeStart = start + typed + 3 + 0.04 * words
@@ -107,6 +112,8 @@ public final class BuddyModel: ObservableObject {
 
     /// How long Done, an error or Paused stays up before the buddy rests.
     public static let noticeSeconds = 4.0
+    /// How long Thinking shows after talking when the brain says nothing back.
+    public static let answerSeconds = 10.0
 
     /// Off in the app: at rest the buddy hides instead of trailing the pointer.
     public var followPointer = false
@@ -188,6 +195,23 @@ public final class BuddyModel: ObservableObject {
     }
 
     /// A few plain words on the pill: 40 characters at most, never cut mid-word.
+    /// Talking ended: Thinking, until the brain says what it is doing. If it
+    /// never does (nothing heard, a stop it already obeyed), the buddy rests.
+    public func awaitAnswer() {
+        set(state: .thinking)
+        stateReset = Self.now + Self.answerSeconds
+    }
+
+    /// The brain is gone, so nothing will end this work or take an answer:
+    /// rest. Returns whether there was anything to end.
+    @discardableResult public func endWork() -> Bool {
+        guard [.thinking, .working, .waiting].contains(state) || confirm != nil else { return false }
+        confirm = nil
+        cancelPreview()
+        set(state: .idle, text: "")
+        return true
+    }
+
     public func showError(_ text: String) { set(state: .error, text: CompanionNotice.fit(text)) }
 
     public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now) }
