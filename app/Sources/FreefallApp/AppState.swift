@@ -1724,6 +1724,7 @@ final class PermissionsModel: ObservableObject {
     }
     static func open(_ pane: String) {
         // macOS lists an app under a privacy setting only after the app has asked for it.
+        let before = PrivacyPage.boxes()
         switch pane {
         case "Privacy_Microphone":
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
@@ -1734,14 +1735,16 @@ final class PermissionsModel: ObservableObject {
             if !CGPreflightScreenCaptureAccess() {
                 clearStaleGrant("ScreenCapture")
                 _ = CGRequestScreenCaptureAccess()
+                return PrivacyPage.openUnlessAsked(pane, before: before)
             }
         case "Privacy_Accessibility":
             if !AXIsProcessTrusted() {
                 clearStaleGrant("Accessibility")
                 _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+                return PrivacyPage.openUnlessAsked(pane, before: before)
             }
         default: break
         }
-        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
+        PrivacyPage.open(pane)
     }
 }

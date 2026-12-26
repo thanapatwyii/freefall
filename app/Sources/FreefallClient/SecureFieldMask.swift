@@ -751,11 +751,21 @@ public final class SecureFieldMask: @unchecked Sendable {
         public var capped = false  // stopped at maxNodes or the deadline: fields past it are not found
     }
 
+    /// System Settings builds the rows of its long lists only when they are asked
+    /// for: reading rows that are scrolled out of view changes their height, so
+    /// the list jumps under the user with every scan. There, only rows on screen
+    /// are read; a row out of view is not in the frame either.
+    static let settingsBundleID = "com.apple.systempreferences"
+    static func childrenAttribute(role: String, inSettings: Bool) -> String {
+        inSettings && ["AXOutline", "AXTable", "AXList"].contains(role) ? kAXVisibleRowsAttribute : kAXChildrenAttribute
+    }
+
     static func scanSecure(pid: pid_t, maxNodes: Int = 1500, deadline: Double = 0.3) -> Scan {
         // Our native windows need no Chromium flag, and main (where our own
         // scan runs, #1280) stays off the lock held while setting it.
         if pid != getpid() { enableManualAccessibility(pid: pid) }
         let app = AXUIElementCreateApplication(pid)
+        let inSettings = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == settingsBundleID
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
         let end = ProcessInfo.processInfo.systemUptime + deadline
         func late() -> Bool { ProcessInfo.processInfo.systemUptime >= end }
@@ -782,7 +792,7 @@ public final class SecureFieldMask: @unchecked Sendable {
                    f.size.width > 0, f.size.height > 0 { out.rects.append(f) }
                 continue  // nothing under a password field is read
             }
-            stack += tagged(elements(el, kAXChildrenAttribute))
+            stack += tagged(elements(el, childrenAttribute(role: role, inSettings: inSettings)))
         }
         return out
     }
