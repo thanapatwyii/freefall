@@ -754,10 +754,11 @@ public final class SecureFieldMask: @unchecked Sendable {
     /// System Settings builds the rows of its long lists only when they are asked
     /// for: reading rows that are scrolled out of view changes their height, so
     /// the list jumps under the user with every scan. There, only rows on screen
-    /// are read; a row out of view is not in the frame either.
+    /// are read; a row out of view is not in the frame either. A list that
+    /// cannot say which rows are on screen is read whole: hiding comes first.
     static let settingsBundleID = "com.apple.systempreferences"
-    static func childrenAttribute(role: String, inSettings: Bool) -> String {
-        inSettings && ["AXOutline", "AXTable", "AXList"].contains(role) ? kAXVisibleRowsAttribute : kAXChildrenAttribute
+    static func childrenAttribute(role: String, inSettings: Bool, hasVisibleRows: () -> Bool) -> String {
+        inSettings && ["AXOutline", "AXTable", "AXList"].contains(role) && hasVisibleRows() ? kAXVisibleRowsAttribute : kAXChildrenAttribute
     }
 
     static func scanSecure(pid: pid_t, maxNodes: Int = 1500, deadline: Double = 0.3) -> Scan {
@@ -792,9 +793,15 @@ public final class SecureFieldMask: @unchecked Sendable {
                    f.size.width > 0, f.size.height > 0 { out.rects.append(f) }
                 continue  // nothing under a password field is read
             }
-            stack += tagged(elements(el, childrenAttribute(role: role, inSettings: inSettings)))
+            stack += tagged(elements(el, childrenAttribute(role: role, inSettings: inSettings, hasVisibleRows: { listsVisibleRows(el) })))
         }
         return out
+    }
+
+    static func listsVisibleRows(_ el: AXUIElement) -> Bool {
+        var names: CFArray?
+        guard AXUIElementCopyAttributeNames(el, &names) == .success, let all = names as? [String] else { return true }  // no answer: its rows would not answer either
+        return all.contains(kAXVisibleRowsAttribute)
     }
 
     static func elements(_ el: AXUIElement, _ name: String) -> [AXUIElement] {
